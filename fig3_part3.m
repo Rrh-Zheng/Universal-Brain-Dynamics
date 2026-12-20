@@ -25,21 +25,23 @@ T = 10;
 show_value = 1-time_cor;
 
 
-L = 0.02;    
-R = 0.02;    
+fig = figure('Position', [100, 100, 900, 620], 'Color', 'w');  
+
+L = 0.02;
+R = 0.02;
 top_h = 0.48;
 top_y = 0.48;
-
 bot_y = 0.2;
 w = 0.28;
 h = 0.28;
 gap = 0.01;
+show_lr_label = true;   
 
 ax1 = subplot('Position', [L, top_y, 1-L-R, top_h]);
 
 [mask, label, oi_x, oi_y, order_map, area_name] = get_template();
 [~, inverse_map] = sort(order_map);
-grad_sort = show_value(T,:);
+grad_sort = show_value(T, :);
 
 grad_sort = grad_sort(inverse_map);
 area = grad_sort(1:360)';
@@ -54,64 +56,67 @@ for region = 1:360
 end
 brainimg = tem_brainimg;
 
-imagesc_brainimg(brainimg, mask, 0); 
-hold on; 
+imagesc_brainimg(brainimg, mask, 0);
+hold on;
 scatter_boundary(oi_x, oi_y, nan);
 
 load('masklabel.mat')
 addpath('D:\HCP\nii')
 load('HCPex_2mm_mask.mat')
-label = load_nii('HCPex_2mm.nii');
-label = label.img;
-label_vec = label(mask==1);
+labelNii = load_nii('HCPex_2mm.nii');
+labelVol = labelNii.img;
 
-[M,N,S] = size(mask);
-[X,Y,Z] = meshgrid(1:N,1:M,1:S);
-X=X-.5; Y=Y-.5; Z=Z-.5;
+[i_L, ~, ~] = ind2sub(size(labelVol), find(labelVol >= 361 & labelVol <= 393));
+[i_R, ~, ~] = ind2sub(size(labelVol), find(labelVol >= 394 & labelVol <= 426));
+if mean(i_L) > mean(i_R)
+    labelVol = flip(labelVol, 1);
+end
 
+label_vec = labelVol(mask == 1);
+
+[M, N, S] = size(mask);
+[X, Y, Z] = meshgrid(1:N, 1:M, 1:S);
+X = X - .5; Y = Y - .5; Z = Z - .5;
+rate = 1;
 n = 256;
-red   = [0.843, 0.098, 0.110];  
-blue  = [0.017, 0.443, 0.690];   
+red   = [0.843, 0.098, 0.110];
+blue  = [0.017, 0.443, 0.690];
 white = [1,     1,     1    ];
 
 half = n / 2;
 
 CM = [linspace(blue(1),  white(1), half)', linspace(blue(2),  white(2), half)', linspace(blue(3),  white(3), half)';
-        linspace(white(1),  red(1),  half)', linspace(white(2),  red(2),  half)', linspace(white(3),  red(3),  half)'];
-
-
-value = grad_sort';
+      linspace(white(1), red(1),   half)', linspace(white(2), red(2),   half)', linspace(white(3), red(3),   half)'];
+colormap(CM)
+value_map = grad_sort';
 label_idx = 1;
 i_task = 1;
 transparent = 0.5;
 
-colormap(CM);
-compare = 2;
-
 views = [90 -90; 90 0; 45 45];
-
+compare = 2;
 
 Wavail = 1 - L - R;
 x0 = L + (Wavail - (3*w + 2*gap))/2;
 
-pos = [x0,            bot_y, w, h;
-       x0 + (w+gap),  bot_y, w, h;
-       x0 + 2*(w+gap), bot_y, w, h];
+pos = [x0,              bot_y, w, h;
+       x0 + (w+gap),    bot_y, w, h;
+       x0 + 2*(w+gap),  bot_y, w, h];
 
-axs = gobjects(1,3);
+axs = gobjects(1, 3);
 for k = 1:3
-    axs(k) = axes('Position', pos(k,:));
+    axs(k) = axes('Position', pos(k, :));
     hold(axs(k), 'on');
 
     for i_region = 361:426
-        label_re = label;
+        label_re = labelVol;
         label_re(label_re ~= i_region) = 0;
 
-        v = value(i_region, i_task);
-        idx = min(256, max(1, round(256 * compare * (v / label_idx))));
+        vVal = value_map(i_region, i_task);
+        idx = min(256, max(1, round(256 * compare * (vVal / label_idx))));
 
         p = patch(axs(k), isosurface(X, Y, Z, label_re, i_region/2));
-        p.FaceColor = CM(idx,:);
+        p.FaceColor = CM(idx, :);
         p.EdgeColor = 'none';
         p.FaceAlpha = transparent;
 
@@ -119,21 +124,22 @@ for k = 1:3
     end
 
     axis(axs(k), 'vis3d', 'off', 'tight');
-    view(axs(k), views(k,1), views(k,2));
-
+    view(axs(k), views(k, 1), views(k, 2));
     set(axs(k), 'Clipping', 'off');
     caxis(axs(k), [min_val max_val]);
-    
-end
-n = 256;
-red   = [0.843, 0.098, 0.110];  
-blue  = [0.017, 0.443, 0.690];   
-white = [1,     1,     1    ];
 
-half = n / 2;
-cmap = [linspace(blue(1),  white(1), half)', linspace(blue(2),  white(2), half)', linspace(blue(3),  white(3), half)';
-        linspace(white(1),  red(1),  half)', linspace(white(2),  red(2),  half)', linspace(white(3),  red(3),  half)'];
-colormap(cmap)
+    if show_lr_label && ismember(k, [1, 2])
+        xl = xlim(axs(k));
+        yl = ylim(axs(k));
+        zl = zlim(axs(k));
+        text(axs(k), mean(xl), yl(1) - 3, mean(zl), 'L', ...
+            'FontSize', 10, 'FontWeight', 'bold', 'HorizontalAlignment', 'center');
+        text(axs(k), mean(xl), yl(2) + 3, mean(zl), 'R', ...
+            'FontSize', 10, 'FontWeight', 'bold', 'HorizontalAlignment', 'center');
+    end
+end
+
+clim(ax1, [min(show_value(:))/rate, max(show_value(:))/rate])
 
 %% compare different condition in Fig.3d and Fig.3e
 load("task\lan\response_compare_all.mat") % assign benchmark
